@@ -320,31 +320,10 @@ fn effects(ui: &mut Ui, c: &mut Ctx, q: &str) {
     }
 }
 
-fn scan_vst3() -> Vec<PathBuf> {
-    fn walk(dir: &std::path::Path, depth: u32, out: &mut Vec<PathBuf>) {
-        let Ok(rd) = std::fs::read_dir(dir) else { return };
-        for e in rd.flatten() {
-            let p = e.path();
-            let is_plugin = p.extension().map_or(false, |x| x.eq_ignore_ascii_case("vst3"));
-            if is_plugin {
-                out.push(p);
-            } else if p.is_dir() && depth < 2 {
-                walk(&p, depth + 1, out);
-            }
-        }
-    }
-    let mut v = vec![];
-    for d in [r"C:\Program Files\Common Files\VST3", r"C:\Program Files (x86)\Common Files\VST3"] {
-        walk(std::path::Path::new(d), 0, &mut v);
-    }
-    v.sort();
-    v
-}
-
-fn vst3(ui: &mut Ui, q: &str) {
+fn vst3(ui: &mut Ui, c: &mut Ctx, q: &str) {
     let id = egui::Id::new("vst3_list");
     let list = ui.data(|d| d.get_temp::<Vec<PathBuf>>(id)).unwrap_or_else(|| {
-        let v = scan_vst3();
+        let v: Vec<PathBuf> = crate::plugin_host::scan().into_iter().map(|f| f.path).collect();
         ui.data_mut(|d| d.insert_temp(id, v.clone()));
         v
     });
@@ -353,11 +332,23 @@ fn vst3(ui: &mut Ui, q: &str) {
         if ui.small_button("Rescan").clicked() {
             ui.data_mut(|d| d.remove::<Vec<PathBuf>>(id));
         }
+        #[cfg(windows)]
+        if ui.small_button("Plugins window (F8)").clicked() {
+            crate::plugin_host::rack_ui::open(ui.ctx());
+        }
     });
-    hint(ui, "Hosting VST3 plugins is not available in this build: they are listed only.");
+    hint(ui, "click: load on the selected MIDI track");
     for p in list.iter().filter(|p| q.is_empty() || p.to_string_lossy().to_lowercase().contains(q)) {
         let name = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-        row(ui, &name, "VST3", lane_col(8), false).on_hover_text(p.to_string_lossy());
+        let fmt = crate::plugin_host::Format::of_path(p).map_or("", |f| f.label());
+        if row(ui, &name, fmt, lane_col(8), false).on_hover_text(p.to_string_lossy()).clicked() {
+            if let Some(r) = crate::plugin_host::PluginRef::new(p) {
+                let lane = crate::plugin_host::rack_ui::put_on_track(c.project, c.sel_lane, r);
+                c.lib.message = format!("{name} on track {}", lane + 1);
+                #[cfg(windows)]
+                crate::plugin_host::rack_ui::open(ui.ctx());
+            }
+        }
     }
 }
 
@@ -532,7 +523,7 @@ pub fn body(ui: &mut Ui, c: &mut Ctx, out: &mut Out) {
             2 => c.lib.show_samples(ui, c.project, c.lane, c.shared),
             3 => instruments(ui, c, ""),
             4 => effects(ui, c, ""),
-            5 => vst3(ui, ""),
+            5 => vst3(ui, c, ""),
             6 => presets(ui, c, ""),
             7 => project_files(ui, c, out, ""),
             _ => c.lib.show_user(ui, c.project, c.lane, c.shared),

@@ -6257,6 +6257,11 @@ impl VinteriaApp {
                         place.clear();
                     }
                 }
+                // third-party plugins live in their own window
+                #[cfg(windows)]
+                if entry(ui, "VST3 / VST2 / CLAP", crate::plugin_host::rack_ui::is_open(ui.ctx())) {
+                    crate::plugin_host::rack_ui::open(ui.ctx());
+                }
                 ui.add_space(6.0);
                 #[cfg(windows)]
                 if desktop_preview {
