@@ -15,7 +15,6 @@ pub mod instruments;
 pub mod midi_in;
 pub mod mixer;
 pub mod piano_roll;
-pub mod plugin_host;
 pub mod project;
 pub mod sequencer;
 pub mod session;
